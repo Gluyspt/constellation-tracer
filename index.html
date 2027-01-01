@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Constellation tracer</title>
+<meta name="description" content="Finds and draws the constellations in a night-sky photo, on your device.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-180.png">
+<meta name="theme-color" content="#161616"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="apple-mobile-web-app-title" content="Constellations">
+<style>
+/* Neutral greys only, so the photo is the one thing with colour. Blue and gold appear in the picture and in the list that acts as its key. */
+:root{--deep:#161616;--card:#1f1f1f;--lift:#303030;--well:#111;--on:#636363;--ink:#f3f3f3;--soft:#b8b8b8;--line:rgba(255,255,255,.11);--blue:#7dd7ff;--gold:#ffcd5a;--ease:cubic-bezier(.22,1,.36,1)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html{scroll-padding-top:min(46vh,80vw)}body{color-scheme:dark;margin:0;background:var(--deep);color:var(--ink);font:400 1rem/1.5 Figtree,"Noto Sans Thai Looped",system-ui,sans-serif;position:relative;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3,p,ul,fieldset,dl,dd{margin:0;padding:0;border:0}ul{list-style:none}a{color:inherit;text-underline-offset:3px}
+h1,h2{font-weight:600;letter-spacing:-.015em;text-wrap:balance}
+button,.pick{font:600 1.0625rem/1.2 Figtree,"Noto Sans Thai Looped",system-ui,sans-serif;color:var(--ink);background:var(--lift);border:0;border-radius:16px;min-height:54px;padding:8px 18px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px;position:relative;transition:background-color .15s,transform .15s var(--ease)}
+button:active,.pick:active{transform:scale(.98)}button:disabled{opacity:.5;cursor:default}
+.pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible,label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:3px}label :focus-visible{outline:0}
+.sr{position:fixed;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#sky{position:absolute;left:0;top:0;width:100%;pointer-events:none}
+.wrap{position:relative;max-width:1400px;margin:auto;padding:0 16px calc(40px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:20px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;min-height:64px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;font-size:1.0625rem}.brand svg{width:32px;height:24px}
+.bar button{background:none;min-height:48px;padding:8px 0 8px 12px;font-weight:500;font-size:1rem}
+h1{font-size:1.75rem;line-height:1.18}
+/* the picture: straight edges, full width, first on the page, and always in view while the options change it */
+#left{margin:-18px -16px 0;position:relative;z-index:3}#left.stay{position:sticky;top:0}
+#frame{position:relative;overflow:hidden;background:#242424;aspect-ratio:var(--r,1.3333);width:min(100%,calc(82vh*var(--r,1.3333)));margin-inline:auto;cursor:zoom-in;box-shadow:0 5px 16px rgba(0,0,0,.45)}
+#frame img,#frame canvas{position:absolute;inset:0;width:100%;height:100%;display:block}#over{transition:opacity .45s}.fig{opacity:var(--art,0);transition:opacity .25s}#frame.zod #fo,#frame.off .fig,#frame.off #over{opacity:0}
+#bar{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--ink);transform:scaleX(0);transform-origin:left;transition:transform .2s}
+.under{display:grid;gap:16px;position:relative;z-index:1}.say h2{font-size:1.75rem;line-height:1.2}body:not(.own) #title{display:none}.say p{color:var(--soft);margin-top:4px;text-wrap:balance}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:10px}.acts>*{padding-inline:10px;gap:8px}.gold{background:var(--ink);color:#161616}.acts .small{min-height:50px;font-size:1rem;font-weight:500;background:color-mix(in srgb,var(--card) 88%,transparent);box-shadow:inset 0 0 0 1px var(--line)}
+button[aria-pressed=true]{background:var(--on)!important;color:#fff}
+body:not(.own) #save{order:1}.own #save{background:var(--ink);color:#161616}.own #new{background:var(--lift);color:var(--ink);order:1}.acts .small{order:2}
+@media(hover:hover){button:hover:not(:disabled),.pick:hover{filter:brightness(1.1)}}
+.own h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.fail #new{background:var(--ink)!important;color:#161616!important;grid-column:1/-1}.fail #save,.fail #plain,.fail #open{display:none}
+@media(min-width:960px){.wrap{display:grid;padding:0 40px 56px;grid-template-columns:minmax(0,1fr) 372px;gap:28px 40px;align-items:start}.bar{grid-column:1/-1;min-height:76px}#left{grid-row:span 2;margin:0}#left.stay{position:relative}h1,.say h2{font-size:2rem}}
+</style>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main class="wrap">
+  <div class="bar"><div class="brand"><svg viewBox="0 0 32 24" aria-hidden="true"><path d="M4 7 10.500 18 16.500 9.500 22.500 17.500 28 5" fill="none" stroke="#b8b8b8" stroke-width="1.300"/><g fill="none" stroke="#b8b8b8"><circle cx="4" cy="7" r="2.800"/><circle cx="10.500" cy="18" r="2.800"/><circle cx="16.500" cy="9.500" r="2.800"/><circle cx="22.500" cy="17.500" r="2.800"/></g><circle cx="28" cy="5" r="2.800" fill="none" stroke="#b8b8b8"/><g fill="#fff"><circle cx="4" cy="7" r="1"/><circle cx="10.500" cy="18" r="1.300"/><circle cx="16.500" cy="9.500" r="1"/><circle cx="22.500" cy="17.500" r="1"/><circle cx="28" cy="5" r="1.300"/></g></svg>Constellation tracer</div><button id="tips">Photo tips</button></div>
+  <div id="left"><div id="frame"><img id="base" alt="" hidden><canvas id="fo" class="fig" aria-hidden="true"></canvas><canvas id="fz" class="fig" aria-hidden="true"></canvas><canvas id="over" aria-hidden="true"></canvas><div id="bar"></div></div></div>
+  <section class="under" aria-label="Result">
+    <div class="say"><h1>Find the constellations in your night photos</h1><div role="status"><h2 id="title">Loading the star catalogue</h2><p id="sub"></p></div></div>
+    <div class="acts">
+      <label class="pick gold" id="new"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="15" rx="3"/><path d="m3.500 17 5-5 4 4 2.500-2.500 5.500 5"/><circle cx="15.500" cy="9.500" r="1.300"/></svg><span id="new-t">Choose a photo</span><input type="file" id="file" accept="image/*"></label>
+      <button id="save" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4.500-4.500M12 15l4.500-4.500M5 19.500h14"/></svg><span id="save-t">Save picture</span></button>
+      <button class="small" id="plain" aria-pressed="false" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12Z"/><circle cx="12" cy="12" r="2.800"/></svg>Original</button>
+      <button class="small" id="open" disabled><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>Full size</button>
+    </div>
+  </section>
+<style>
+.card{background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);border-radius:22px;padding:4px 16px}
+.line{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-height:62px;padding:7px 0;width:100%}.line+.line{border-top:1px solid var(--line)}.line>svg.i{color:var(--soft)}.line .t{flex:1 0 auto}#figs-note{display:block;color:var(--soft);font-size:.9375rem;line-height:1.25}
+legend{float:left;padding:0}
+.seg{display:flex;flex-wrap:wrap;max-width:100%;background:var(--well);border-radius:13px;padding:3px}.seg label{position:relative;display:grid;place-items:center;min-height:42px;padding:0 13px;border-radius:10px;color:var(--soft);font-size:1rem;cursor:pointer;transition:background-color .15s}
+.seg input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}.seg label:has(:checked){background:var(--on);color:#fff;font-weight:600}
+label.line{cursor:pointer}.sw{appearance:none;-webkit-appearance:none;flex:none;width:56px;height:34px;border-radius:17px;margin:0;background:var(--well);box-shadow:inset 0 0 0 2px #8c8c8c;position:relative;cursor:pointer;transition:background-color .15s}
+.sw::after{content:"";position:absolute;left:7px;top:7px;width:20px;height:20px;border-radius:50%;background:#b8b8b8;transition:transform .2s var(--ease)}.sw:checked{background:var(--ink);box-shadow:none}.sw:checked::after{transform:translateX(22px);background:#161616}
+.wraps{flex-wrap:wrap}#when{font:400 1rem Figtree,system-ui,sans-serif;color:var(--ink);background:var(--well);border:1px solid #8c8c8c;border-radius:13px;min-height:48px;padding:6px 12px;max-width:100%;flex:1 1 100%;margin-bottom:8px}
+#moon{display:flex;align-items:center;gap:8px;color:var(--soft);font-size:1rem}#moon svg{width:24px;height:24px}
+@media(max-width:374px){.seg label{padding:0 9px}}
+</style>
+  <section class="card" id="opts" aria-label="What to draw">
+    <fieldset class="line"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4.800" r="2.200"/><path d="M5 9.500l7.500 0 4 2.500 3-1.500M12.500 9.500 11 15l-4.500 5M11 15l5 1.500.5 4M19.500 4v13"/></svg><legend class="sr">Figure drawings</legend><span class="t"><span aria-hidden="true">Figures</span><span id="figs-note" role="status"></span></span><div class="seg"><label><input type="radio" name="art" id="art-off" value="0" checked>Off</label><label><input type="radio" name="art" id="art-soft" value="0.5">Soft</label><label><input type="radio" name="art" id="art-bold" value="1.45">Bold</label></div></fieldset>
+    <fieldset class="line"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.500V5h14v1.500M12 5v14M9 19h6"/></svg><legend class="sr">Language of the names</legend><span class="t" aria-hidden="true">Names</span><div class="seg"><label><input type="radio" name="lang" id="lang-both" value="both" checked>Both</label><label lang="th"><input type="radio" name="lang" id="lang-th" value="th">ไทย</label><label><input type="radio" name="lang" id="lang-en" value="en">English</label></div></fieldset>
+    <label class="line"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c.6 5.600 2.400 8.400 9 9-6.600.6-8.400 3.400-9 9-.6-5.600-2.400-8.400-9-9 6.600-.6 8.400-3.400 9-9Z"/></svg><span class="t">Bright star names</span><input class="sw" type="checkbox" role="switch" id="names" checked></label>
+    <label class="line"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V9.500C12 6 10.500 4 8 4S4.500 5.700 4.500 7.500 5.700 10.500 7 10.500M12 9.500C12 6 13.500 4 16 4s3.500 1.700 3.500 3.500-1.200 3-2.500 3"/></svg><span class="t">Zodiac only</span><input class="sw" type="checkbox" role="switch" id="zod"></label>
+    <label class="line"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="m7 16.300 10-8.600" stroke-dasharray="1.500 3.500"/></svg><span class="t">Dash in faint stars</span><input class="sw" type="checkbox" role="switch" id="faint"></label>
+    <div class="line wraps"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M16.600 9.900c3 .2 5 .9 5.100 1.900.2 1.600-4.400 3-9.700 3.100s-9.600-1-9.700-2.500c0-1 1.900-1.900 4.900-2.500"/></svg><label class="t" for="when">Photo taken</label><div id="moon"></div><input type="datetime-local" id="when" aria-describedby="why"><p id="why" class="sr">Used to place the planets.</p></div>
+  </section>
+<style>
+#found{grid-column:1/-1;display:grid;gap:22px;padding-top:12px}#found h2{font-size:1.0625rem;font-weight:600;margin-bottom:10px}#found .lat{color:var(--soft)}#found .z h2::before,#found .o h2::before{content:"";display:inline-block;width:18px;height:3px;margin-right:9px;vertical-align:.28em;background:var(--blue)}#found .z h2::before{background:var(--gold)}
+#found ul{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,9.875rem),1fr));gap:10px}
+#found li{display:grid;grid-template-columns:52px minmax(0,1fr);align-items:center;gap:12px;line-height:1.3}#found li svg{width:52px;height:52px;border-radius:14px;background:color-mix(in srgb,var(--card) 88%,transparent);box-shadow:inset 0 0 0 1px var(--line)}#found .lat{display:block}
+footer{grid-column:1/-1;border-top:1px solid var(--line);padding-top:20px;color:var(--soft)}
+dialog{color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:24px;padding:22px;width:min(540px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto}dialog::backdrop{background:rgba(0,0,0,.72)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.head h2{font-size:1.5rem}.head button{min-height:48px}
+dt{font-weight:600;margin-top:16px}dd{color:var(--soft)}
+#big{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;padding:0;background:#0e0e0e}#scroll{width:100%;height:100%;overflow:auto;display:flex}#scroll img{margin:auto;flex:none;width:auto;display:block;max-width:none;height:min(100dvh,140vw)}#shut{position:fixed;top:12px;right:12px}#hint{position:fixed;left:16px;right:16px;bottom:16px;text-align:center;text-shadow:0 1px 4px #000,0 0 2px #000}
+</style>
+  <section id="found" aria-label="Found in this photo" hidden></section>
+  <footer><p>Stars from <a href="https://github.com/ofrohn/d3-celestial">d3-celestial</a> by Olaf Frohn (BSD licence). Planets from <a href="https://github.com/cosinekitty/astronomy">Astronomy Engine</a>. Figures by Johan Meuris, from <a href="https://github.com/Stellarium/stellarium/tree/master/skycultures/modern">Stellarium</a>, under the <a href="https://artlibre.org/licence/lal/en/">Free Art License</a>.</p></footer>
+</main>
+<dialog id="help" aria-labelledby="hh"><div class="head"><h2 id="hh">Photo tips</h2><button data-close>Close</button></div><dl>
+  <dt>Keep the phone still</dt><dd>Rest it on something solid and use the timer. Shaky stars turn into squiggles, and fewer of them match.</dd>
+  <dt>Fill the photo with sky</dt><dd>Lamps and buildings add bright points that aren’t stars. Crop them out if a photo fails.</dd>
+  <dt>Check when it was taken</dt><dd>Planets move every night, so the app uses the photo’s time to place them. Correct it if it’s wrong.</dd>
+  <dt>How it works</dt><dd>The app measures the angles between bright points and finds the one part of the sky that fits. It runs on your device, so your photo is never uploaded.</dd></dl></dialog>
+<dialog id="big" aria-label="Full size picture"><div id="scroll"><img id="bigpic" alt="Your photo with the constellations drawn on it"></div><p id="hint" hidden>Press and hold the picture, then choose Save</p><button id="shut" data-close>Close</button></dialog>
+<script src="astronomy.js"></script>
+<script src="solver.js"></script>
+<script src="figures.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id), pick = n => document.querySelector(`input[name=${n}]:checked`).value, LONG = 2016;
+const GOLD = '255,205,90', BLUE = '125,215,255', FACE = 'Arimo,"Noto Sans Thai Looped",Helvetica,Arial,sans-serif';
+const PLANETS = [['Mercury', 'ดาวพุธ'], ['Venus', 'ดาวศุกร์'], ['Mars', 'ดาวอังคาร'], ['Jupiter', 'ดาวพฤหัสบดี'], ['Saturn', 'ดาวเสาร์']];
+const SIGHTS = [['Pleiades', 'กระจุกดาวลูกไก่', 56.87, 24.11, 32, 1], ['Orion Nebula', 'เนบิวลานายพราน', 83.82, -5.39, 12, 0], ['Beehive Cluster', 'กระจุกดาวรวงผึ้ง', 130.1, 19.67, 16, 1]];
+let stars, figs, photo, res, worker, saver, job = 0, paints = 0;
+const failed = (t, s) => { say(t, s); document.body.classList.add('fail'); $('new-t').textContent = 'Choose another photo'; };
+const say = (t, s = '') => { $('title').textContent = t; $('sub').textContent = s; };
+const local = d => new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+
+// ---- reading and matching a photo ----
+function exif(buf) { // date and lens, where the phone kept them
+  const o = {}, v = new DataView(buf); try {
+    if (v.getUint16(0) !== 0xFFD8) return o; let p = 2;
+    while (p < v.byteLength - 4) {
+      const m = v.getUint16(p), n = v.getUint16(p + 2);
+      if (m === 0xFFE1 && v.getUint32(p + 4) === 0x45786966) {
+        const t = p + 10, le = v.getUint16(t) === 0x4949, u2 = q => v.getUint16(t + q, le), u4 = q => v.getUint32(t + q, le);
+        const dir = q => { for (let i = 0, c = u2(q); i < c; i++) { const e = q + 2 + i * 12, tag = u2(e);
+          if (tag === 0x8769) dir(u4(e + 8)); if (tag === 0xA405) o.f35 = u2(e + 8);
+          if (tag === 0x9003) { let s = ''; for (let k = 0; k < 19; k++) s += String.fromCharCode(v.getUint8(t + u4(e + 8) + k)); o.date = s.slice(0, 10).replace(/:/g, '-') + 'T' + s.slice(11, 16); } } };
+        dir(u4(4)); return o;
+      }
+      if ((m & 0xFF00) !== 0xFF00 || m === 0xFFDA) break; p += 2 + n;
+    }
+  } catch { } return o;
+}
+async function open(file, sample) {
+  const me = ++job; res = null; for (const i of ['save', 'plain', 'open']) $(i).disabled = true; $('found').hidden = true; press(false);
+  document.body.classList.toggle('own', !sample); document.body.classList.remove('fail'); $('new-t').textContent = sample ? 'Choose a photo' : 'New photo'; if (!sample) scrollTo({ top: 0 }); say('Opening the photo');
+  const info = exif(await file.slice(0, 262144).arrayBuffer()); let img;
+  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { if (me === job) failed('That file didn’t open', 'Choose a JPEG or PNG photo.'); return; }
+  if (me !== job) return;
+  const k = Math.min(1, 4032 / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const s = LONG / Math.max(c.width, c.height), w = document.createElement('canvas'); w.width = Math.round(c.width * s); w.height = Math.round(c.height * s);
+  photo = { c, sample, name: sample ? 'sample' : file.name }; $('frame').style.setProperty('--r', c.width / c.height); $('left').classList.toggle('stay', innerWidth / (c.width / c.height) < innerHeight * .5);
+  const old = $('base').src; $('base').src = URL.createObjectURL(file); $('base').alt = 'Night sky photo'; $('base').hidden = false; if (old) URL.revokeObjectURL(old); for (const i of ['over', 'fo', 'fz']) $(i).width = $(i).width; backdrop();
+  $('when').value = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(info.date || '') ? info.date : sample ? '2027-01-01T19:49' : local(new Date(file.lastModified || Date.now()));
+  const x = w.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, w.width, w.height); const px = x.getImageData(0, 0, w.width, w.height).data, bar = v => $('bar').style.transform = `scaleX(${v})`;
+  say('Looking for stars'); bar(.06); pullArt(); worker?.terminate(); worker = new Worker('solver.js');
+  worker.onerror = () => { if (me === job) { bar(0); failed('The search stopped', 'Choose the photo again to retry.'); } };
+  worker.onmessage = ({ data: d }) => {
+    if (me !== job) return; if (d.step === 'found') { say('Matching the sky', `${d.pts.length} bright points found`); rings(d.pts, w.width); } if (d.step === 'search') bar(Math.max(.1, d.p)); if (d.step !== 'done') return; bar(0);
+    if (!d.r) { $('over').width = $('over').width; return d.pts.length < 6 ? failed('Not enough stars', 'This photo shows too few stars to match. Try one from a darker place.') : failed('No match found', 'The bright points don’t fit any part of the sky. Crop out lamps and buildings, or try a steadier photo.'); }
+    res = { ...d.r, pts: d.pts, W: w.width, H: w.height }; figs4 = { job, done: 0, all: 0, lost: 0, ready: Promise.resolve() }; show(true).then(() => me === job && prepareFigures());
+  };
+  worker.postMessage({ px, W: w.width, H: w.height, stars: stars, hint: info.f35 ? info.f35 / 36 : 0 }, [px.buffer]);
+}
+function rings(pts, W) { const o = $('over'), d = devicePixelRatio || 1; o.width = o.clientWidth * d; o.height = o.clientHeight * d; const g = o.getContext('2d'), k = o.width / W; g.strokeStyle = `rgb(${BLUE})`; g.lineWidth = d; for (const p of pts) { g.beginPath(); g.arc(p.x * k, p.y * k, 4.5 * d, 0, 7); g.stroke(); } }
+
+// ---- what to draw ----
+function plan(all) {
+  const { cam, pts, W, H } = res, inside = p => p[0] > 0 && p[1] > 0 && p[0] < W && p[1] < H, faint = $('faint').checked, sets = [], marks = [], names = [];
+  const snap = (ra, de, tol = 11) => { const p = project(cam, vec(ra, de)); if (!p) return null; const j = inside(p) ? nearest(pts, ...p, tol) : -1; return j < 0 ? { p, s: inside(p) ? 0 : 1 } : { p: [pts[j].x, pts[j].y], s: 2 }; };
+  for (const f of figs) {
+    if (!all && $('zod').checked && !f.zodiac) continue; const segs = [], dots = new Map(); let n = 0;
+    for (const line of f.lines) { const q = line.map(a => snap(a[0], a[1])); q.forEach((a, i) => { if (a?.s === 2) dots.set(a.p.join(), a.p); const b = q[i + 1]; if (!a || !b) return; const real = a.s && b.s && a.s + b.s > 2, dash = !real && faint && (inside(a.p) || inside(b.p)) && a.s + b.s < 4; if (real || dash) { segs.push([a.p, b.p, dash]); if (real) n++; } }); }
+    if (!n) continue; const d = [...dots.values()]; sets.push({ f, en: f.en, th: f.th, z: f.zodiac, segs, dots: d, at: [0, 1].map(i => d.reduce((s, p) => s + p[i] / d.length, 0)) });
+  }
+  const t = new Date($('when').value);
+  if (window.Astronomy && !isNaN(t)) for (const [en, th] of PLANETS) { const v = Astronomy.GeoVector(en, t, true), n = Math.hypot(v.x, v.y, v.z), p = project(cam, [v.x / n, v.y / n, v.z / n]); if (!p || !inside(p)) continue; const j = nearest(pts.slice(0, 40), ...p, 9); if (j >= 0) marks.push({ en, th, at: [pts[j].x, pts[j].y], r: 20, ring: 1 }); }
+  for (const [en, th, ra, de, r, ring] of SIGHTS) if (snap(ra, de, r)?.s === 2) marks.push({ en, th, at: project(cam, vec(ra, de)), r, ring });
+  for (const s of stars) { if (!s[5]) continue; const a = snap(s[1], s[2]); if (a?.s === 2) names.push({ en: s[5], th: s[6], at: a.p }); }
+  return { sets, marks, names };
+}
+
+// ---- drawing: thin lines that stop short of each star, a ring on every star, names where they cover the least ----
+function paint(g, P, m, px = 0) { // m = lettering size, px = photo units in one screen pixel
+  const { cam, W, H } = res, lang = pick('lang'), nm = s => lang === 'en' ? s.en : lang === 'th' ? s.th : `${s.th} (${s.en})`;
+  g.lineCap = g.lineJoin = 'round'; const t = Math.sqrt(m);
+  for (const s of P.sets) { const col = s.z ? GOLD : BLUE;
+    for (const [a, b, dash] of s.segs) { const l = Math.hypot(b[0] - a[0], b[1] - a[1]), e = Math.min(10 * t, l / 4) / l, x = (b[0] - a[0]) * e, y = (b[1] - a[1]) * e; g.strokeStyle = `rgba(${col},${dash ? .6 : .88})`; g.lineWidth = Math.max(2.5 * t, px); g.setLineDash(dash ? [3, 10] : []); g.beginPath(); g.moveTo(a[0] + x, a[1] + y); g.lineTo(b[0] - x, b[1] - y); g.stroke(); }
+    g.setLineDash([]); g.strokeStyle = `rgba(${col},.75)`; g.lineWidth = 1.2 * t; for (const p of s.dots) { g.beginPath(); g.arc(...p, 8 * t, 0, 7); g.stroke(); } }
+  for (const k of P.marks) if (k.ring) { g.strokeStyle = `rgba(${GOLD},.9)`; g.lineWidth = 2.5 * t; g.beginPath(); g.arc(...k.at, k.r, 0, 7); g.stroke(); }
+  const pad = Math.max(14, px * 8), put = [], hit = (b, o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1], dots = P.sets.flatMap(s => s.dots), segs = P.sets.flatMap(s => s.segs);
+  const cost = b => { let s = b[0] < pad || b[1] < 10 || b[2] > W - pad || b[3] > H - 10 ? 3000 : 0; for (const q of put) if (hit(b, q)) s += 1500; for (const k of P.marks) if (hit(b, [k.at[0] - k.r, k.at[1] - k.r, k.at[0] + k.r, k.at[1] + k.r])) s += 300;
+    for (const p of dots) if (p[0] > b[0] - 10 && p[0] < b[2] + 10 && p[1] > b[1] - 8 && p[1] < b[3] + 8) s += 100; for (const [p, q] of segs) for (let i = 1; i < 30; i++) { const x = p[0] + (q[0] - p[0]) * i / 30, y = p[1] + (q[1] - p[1]) * i / 30; if (x > b[0] - 5 && x < b[2] + 5 && y > b[1] && y < b[3]) { s += 170; break; } } return s; };
+  const write = (txt, size, w8, col, spots, drop) => { g.font = `${w8} ${size}px ${FACE}`; const w = g.measureText(txt).width, h = size * 1.5; let best; for (const [x, y, e] of spots(w, h)) { const s = cost([x - w / 2, y - h / 2, x + w / 2, y + h / 2]) + e; if (!best || s < best.s) best = { s, x, y }; }
+    if (drop && best.s >= 1500) return; const { x, y } = best; put.push([x - w / 2 - 8, y - h / 2, x + w / 2 + 8, y + h / 2]); g.textAlign = 'center'; g.textBaseline = 'middle'; g.strokeStyle = 'rgba(15,20,35,.82)'; g.lineWidth = size * .17; g.strokeText(txt, x, y); g.fillStyle = `rgb(${col})`; g.fillText(txt, x, y); };
+  const beside = (at, r0) => (w, h) => { const [x, y] = at, r = r0 + 10, q = w / 2; return [[x + r + q, y, 0], [x - r - q, y, 5], [x, y + r + h / 2, 8], [x, y - r - h / 2, 10], [x + r + q, y + h * .7, 12], [x + r + q, y - h * .7, 12], [x - r - q, y + h * .7, 15], [x - r - q, y - h * .7, 15]]; };
+  const around = at => (w, h) => { const a = [], cx = Math.min(W - w / 2 - pad - 2, Math.max(w / 2 + pad + 2, at[0])), cy = Math.min(H - h / 2 - 12, Math.max(h / 2 + 12, at[1])); for (let r = 0; r < 330; r += 18) for (let i = 0; i < (r ? 24 : 1); i++) { const q = i * Math.PI / 12; a.push([cx + Math.cos(q) * r * 1.35, cy + Math.sin(q) * r, r * .75]); } return a; };
+  for (const k of P.marks) write(lang === 'en' ? k.en : k.th, 26 * m, 400, '255,255,255', beside(k.at, k.r));
+  for (const s of [...P.sets].sort((a, b) => b.dots.length - a.dots.length)) write(nm(s), (s.z ? 40 : 34) * m, 700, s.z ? GOLD : BLUE, around(s.at));
+  if ($('names').checked) for (const n of P.names) write(lang === 'en' ? n.en : n.th, 25 * m, 400, '255,255,255', beside(n.at, 8 * t), true);
+}
+// ---- figure drawings. They are fetched while the photo is being matched and finished in a worker, whether or not
+// Figures is on. Each is made once, at full strength, on its own layer: Soft, Bold and Zodiac only just show or fade layers.
+const wait4 = ms => new Promise(r => setTimeout(r, ms)), signal = ms => new Promise(r => { const f = () => { clearTimeout(t); removeEventListener('online', f); r(); }, t = setTimeout(f, ms); addEventListener('online', f); }), sheets = new Map(), SHIP = { Pup: 'Car', Vel: 'Car' };
+let artList, bench, calls = new Map(), callNo = 0, figs4 = { job: 0, done: 0, all: 0, lost: 0, ready: Promise.resolve() };
+const keep = async (get, tries = 4) => { for (let i = 0; ; i++) try { return await get(); } catch (e) { if (i + 1 >= tries) throw e; await signal(400 * 2 ** i); } };
+const artIndex = () => artList ||= keep(async () => { const r = await fetch('art.json'); if (!r.ok) throw 0; return r.json(); }).catch(e => { artList = null; throw e; });
+const blobs = new Map(), blobOf = f => { if (!blobs.has(f)) blobs.set(f, keep(async () => { const r = await fetch(f); if (!r.ok) throw 0; return r.blob(); }).catch(e => { blobs.delete(f); throw e; })); return blobs.get(f); };
+function sheet(a) { // brightness of each pixel of one drawing
+  if (!sheets.has(a.file)) sheets.set(a.file, (async () => { const b = await createImageBitmap(await blobOf(a.file)), c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); b.close?.(); const d = g.getImageData(0, 0, c.width, c.height).data, px = new Uint8Array(c.width * c.height); for (let i = 0; i < px.length; i++) px[i] = d[i * 4]; return { px, iw: c.width, ih: c.height }; })().catch(e => { sheets.delete(a.file); throw e; }));
+  return sheets.get(a.file);
+}
+function lay(task) { // in the worker, or here if the worker can't run
+  if (bench === undefined) try { bench = new Worker('figures.js'); bench.onmessage = ({ data }) => { calls.get(data.n)?.ok(data.r); calls.delete(data.n); }; bench.onerror = () => { bench = null; for (const c of calls.values()) c.ok(layFigure(c.task)); calls.clear(); }; } catch { bench = null; }
+  if (!bench) return wait4(0).then(() => layFigure(task)); const n = ++callNo; return new Promise(ok => { calls.set(n, { ok, task }); bench.postMessage({ ...task, n }); });
+}
+let pulled; const pullArt = () => pulled ||= (async () => { const list = await artIndex(); let i = 0; await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (i < list.length) await blobOf(list[i++].file).catch(() => { }); })); })().catch(() => { pulled = null; });
+function prepareFigures() {
+  const mine = job, { cam, W, H } = res, D = 2, w = Math.ceil(W / D), h = Math.ceil(H / D), ids = [...new Set(plan(true).sets.map(s => SHIP[s.f.id] || s.f.id))], me = figs4 = { job: mine, done: 0, all: ids.length, lost: 0 };
+  for (const i of ['fo', 'fz']) { $(i).width = w; $(i).height = h; } const tmp = document.createElement('canvas'); progress();
+  me.ready = (async () => {
+    let list; while (!list) try { list = await artIndex(); } catch { me.lost = me.all; progress(); await signal(5000); if (me !== figs4) return; me.lost = 0; }
+    const go = async todo => { const missed = []; await Promise.all(todo.map(async a => {
+      try {
+        const s = await sheet(a); if (mine !== job) return; const r = await lay({ cam, W, H, D, anchors: a.anchors, ...s, gain: 1.6 }); if (mine !== job || me !== figs4) return;
+        if (r) { const z = figs.find(f => f.id === a.id)?.zodiac, col = z ? [255, 226, 160] : [190, 228, 255], im = new ImageData(r.w, r.h), o = im.data; for (let i = 0, j = 0; i < r.a.length; i++, j += 4) { o[j] = col[0]; o[j + 1] = col[1]; o[j + 2] = col[2]; o[j + 3] = r.a[i]; } tmp.width = r.w; tmp.height = r.h; tmp.getContext('2d').putImageData(im, 0, 0); $(z ? 'fz' : 'fo').getContext('2d').drawImage(tmp, r.x, r.y); }
+        me.done++;
+      } catch { missed.push(a); me.lost++; } if (me === figs4) progress();
+    })); return missed; };
+    const mineList = list.filter(a => ids.includes(a.id)); me.all = mineList.length; let missed = await go(mineList); if (me === figs4) progress();
+    (async () => { while (missed.length && me === figs4) { await signal(5000); if (me !== figs4) return; const t = missed; me.lost = 0; missed = await go(t); if (me === figs4) progress(); } })(); // anything that failed keeps trying by itself
+  })(); return me.ready;
+}
+const STRONG = { 0: 0, .5: .345, 1.45: 1 };
+function looks() { const f = $('frame'); f.style.setProperty('--art', STRONG[+pick('art')]); f.classList.toggle('zod', $('zod').checked); progress(); }
+function progress() { const m = figs4, on = +pick('art') > 0 && res; $('figs-note').textContent = !on ? '' : m.done + m.lost < m.all ? `${m.done} of ${m.all} ready` : m.lost ? `${m.lost} missing, trying again` : ''; }
+const hue = bv => { const T = [[-.3, 150, 184, 255], [0, 205, 220, 255], [.4, 255, 250, 242], [.8, 255, 230, 184], [1.2, 255, 199, 138], [1.8, 255, 150, 104]]; const b = Math.max(-.3, Math.min(1.79, bv ?? .4)); let i = 0; while (b > T[i + 1][0]) i++; const k = (b - T[i][0]) / (T[i + 1][0] - T[i][0]); return [1, 2, 3].map(n => Math.round(T[i][n] + (T[i + 1][n] - T[i][n]) * k)).join(); };
+const svg = (html, box = 48) => { const e = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); e.setAttribute('viewBox', `0 0 ${box} ${box}`); e.setAttribute('aria-hidden', 'true'); e.innerHTML = html; return e; };
+const aim = (ra, de) => { const z = vec(ra, de), a = ra * Math.PI / 180, E = [-Math.sin(a), Math.cos(a), 0], N = cross(z, E); return [E.map(v => -v), N.map(v => -v), z]; };
+const glyphs = new Map();
+function glyph(f) {
+  if (!glyphs.has(f.id)) {
+    const all = f.lines.flat(), m = unit(all.map(a => vec(a[0], a[1])).reduce((s, v) => s.map((n, i) => n + v[i]))), R = aim(Math.atan2(m[1], m[0]) * 180 / Math.PI, Math.asin(m[2]) * 180 / Math.PI);
+    const at = a => { const v = vec(a[0], a[1]), z = Math.max(.25, dot(R[2], v)); return [dot(R[0], v) / z, dot(R[1], v) / z]; }, q = all.map(at), lo = [0, 1].map(i => Math.min(...q.map(p => p[i]))), hi = [0, 1].map(i => Math.max(...q.map(p => p[i]))), k = 34 / Math.max(hi[0] - lo[0], hi[1] - lo[1], .05);
+    const to = a => at(a).map((v, i) => (24 + (v - (lo[i] + hi[i]) / 2) * k).toFixed(1)), seen = new Map(all.map(a => [to(a).join(), a]));
+    glyphs.set(f.id, `<path d="${f.lines.map(l => 'M' + l.map(a => to(a).join(' ')).join('L')).join('')}" fill="none" stroke="${f.zodiac ? '#ffcd5a' : '#7dd7ff'}" stroke-opacity=".8" stroke-width="1.2"/>` + [...seen].map(([p, a]) => { const [x, y] = p.split(','); return `<circle cx="${x}" cy="${y}" r="${Math.max(.9, 3 - (a[2] ?? 4.5) * .48).toFixed(2)}" fill="rgb(${hue(a[3])})"/>`; }).join(''));
+  }
+  return svg(glyphs.get(f.id));
+}
+const ball = (a, b, more = '', r = 12) => `<circle cx="24" cy="24" r="${r}" fill="${a}"/><path d="M${24 - r * .5} ${24 - r * .866}A${r} ${r} 0 1 0 ${24 + r * .866} ${24 + r * .5}A${r * 1.25} ${r * 1.25} 0 0 1 ${24 - r * .5} ${24 - r * .866}" fill="${b}"/>${more}`;
+const ICON = {
+  Mercury: ball('#b9b2a8', '#857d74', '', 8), Venus: ball('#f6e3b4', '#d3b476', '', 12), Mars: ball('#e98a63', '#b4573a', '', 10),
+  Jupiter: ball('#ecd3ae', '#c49a6c', '<path d="M11 20h26M10 26h28" stroke="#b07f54" stroke-width="2" stroke-opacity=".7"/>', 14),
+  Saturn: '<path d="M7 30.500C4 27 13 20 25 15.500S44 14 41 17.500" fill="none" stroke="#a88a5a" stroke-width="2.600"/>' + ball('#f0d9a4', '#c8a366', '', 10) + '<path d="M7 30.500c3 3.500 13 1 21-3s16-8 13-10" fill="none" stroke="#e8cf9c" stroke-width="2.600"/>',
+  Pleiades: '<g fill="#bcd2ff"><circle cx="25" cy="23" r="3"/><circle cx="14" cy="25" r="2.500"/><circle cx="33" cy="17" r="2.400"/><circle cx="35" cy="26" r="2.200"/><circle cx="28" cy="31" r="2.300"/><circle cx="38" cy="20" r="1.600"/><circle cx="13" cy="21" r="1.400"/></g>',
+  'Orion Nebula': '<path d="M10 27c-1-9 7-15 15-14 5 .5 6 4 11 5 4 1 4 7 0 9-5 2-6 8-13 8-7 0-12-3-13-8Z" fill="#ff8a80" fill-opacity=".55"/><path d="M17 26c0-5 4-8 9-7 4 1 7 4 4 7-2 3-5 4-8 4s-5-1-5-4Z" fill="#ffc4b4"/><g fill="#fff"><circle cx="23" cy="24" r="1.300"/><circle cx="26.500" cy="23" r="1.100"/><circle cx="25" cy="26.500" r="1"/></g>',
+  'Beehive Cluster': '<g fill="#ffe6b8">' + [[24, 24], [18, 20], [29, 19], [32, 27], [21, 30], [14, 27], [27, 33], [22, 14], [35, 21], [28, 25], [17, 33]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${1 + i % 3 * .5}"/>`).join('') + '</g>'
+};
+const draw = n => svg(ICON[n]);
+function moon() { // the Moon on the night of the photo
+  const t = new Date($('when').value); if (!window.Astronomy || isNaN(t)) return $('moon').replaceChildren(); const a = Astronomy.MoonPhase(t), c = Math.cos(a * Math.PI / 180), lit = (1 - c) / 2, r = 11, x = (r * Math.abs(c)).toFixed(2), grow = a < 180, gib = lit > .5;
+  $('moon').replaceChildren(svg(`<circle cx="13" cy="13" r="${r}" fill="#444"/><path d="M13 ${13 - r}A${r} ${r} 0 0 ${grow ? 1 : 0} 13 ${13 + r}A${x} ${r} 0 0 ${grow === gib ? 1 : 0} 13 ${13 - r}Z" fill="#f3f3f3"/>`, 26), `Moon ${Math.round(lit * 100)}% lit`);
+}
+
+// ---- the page's own sky: the constellations carry on past the edges of the photo ----
+function backdrop() {
+  const c = $('sky'), W = document.documentElement.clientWidth, f = $('frame').getBoundingClientRect(), L = f.left, T = f.top + scrollY, H = Math.round(T + f.height + (W < 960 ? 420 : 300)), d = Math.min(2, devicePixelRatio || 1); c.style.height = H + 'px'; c.width = W * d; c.height = H * d; const g = c.getContext('2d'); g.scale(d, d);
+  g.fillStyle = '#161616'; g.fillRect(0, 0, W, H);
+  if (res) { const s = f.width / res.W, to = a => { const p = project(res.cam, vec(a[0], a[1])); return p && [L + p[0] * s, T + p[1] * s]; }; g.lineCap = 'round';
+    for (const t of stars) { if (t[3] > 4.6) continue; const p = to([t[1], t[2]]); if (!p || p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) continue; g.fillStyle = `rgba(255,255,255,${Math.max(.1, .5 - t[3] * .09)})`; g.beginPath(); g.arc(...p, Math.max(.5, 1.7 - t[3] * .27), 0, 7); g.fill(); }
+    for (const t of figs) for (const line of t.lines) { const p = line.map(to); g.strokeStyle = 'rgba(255,255,255,.13)'; g.lineWidth = 1; p.forEach((a, i) => { const b = p[i + 1]; if (!a || !b) return; const l = Math.hypot(b[0] - a[0], b[1] - a[1]), e = Math.min(4, l / 4) / l; g.beginPath(); g.moveTo(a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e); g.lineTo(b[0] - (b[0] - a[0]) * e, b[1] - (b[1] - a[1]) * e); g.stroke(); }); } }
+  const v = g.createLinearGradient(0, T + f.height, 0, H); v.addColorStop(0, 'rgba(22,22,22,0)'); v.addColorStop(W < 960 ? .3 : .75, 'rgba(22,22,22,.94)'); v.addColorStop(1, '#161616'); g.fillStyle = v; g.fillRect(0, T + f.height, W, H - T - f.height);
+  if (W >= 960) { const h = g.createLinearGradient(f.right, 0, f.right + 90, 0); h.addColorStop(0, 'rgba(22,22,22,0)'); h.addColorStop(1, 'rgba(22,22,22,.7)'); g.fillStyle = h; g.fillRect(f.right, 0, W - f.right, H); }
+}
+
+function spread() {
+  if (matchMedia('(prefers-reduced-motion:reduce)').matches) return; const f = $('frame'), R = Math.hypot(f.clientWidth, f.clientHeight) / 2 + 20;
+  $('over').animate([{ clipPath: 'circle(0px at 50% 50%)' }, { clipPath: `circle(${R}px at 50% 50%)` }], { duration: 1300, easing: 'cubic-bezier(.4,0,.3,1)' });
+}
+
+// ---- the page ----
+async function show(first) {
+  if (!res) return; const me = ++paints, P = plan(), o = $('over'), d = Math.min(3, devicePixelRatio || 1), cw = o.clientWidth, ch = o.clientHeight; if (!cw) return;
+  try { await Promise.all([document.fonts.load('700 20px Arimo', 'a'), document.fonts.load('400 20px Arimo', 'a'), document.fonts.load('700 20px "Noto Sans Thai Looped"', 'ก'), document.fonts.load('400 20px "Noto Sans Thai Looped"', 'ก')]); } catch { }
+  const b = document.createElement('canvas'); b.width = Math.round(cw * d); b.height = Math.round(ch * d); const g = b.getContext('2d'); g.scale(b.width / res.W, b.width / res.W); if (me !== paints || !res) return; paint(g, P, res.W / cw > 3 ? 1.4 : 1.06, res.W / cw);
+  o.width = b.width; o.height = b.height; o.getContext('2d').drawImage(b, 0, 0); backdrop(); if (first === true) spread(); moon(); for (const i of ['save', 'plain', 'open']) $(i).disabled = false; list(P);
+}
+function list(P) {
+  const n = P.sets.length, lang = pick('lang'); say(n ? `${n}${$('zod').checked ? ' zodiac' : ''} constellation${n > 1 ? 's' : ''}` : 'No zodiac constellations', photo.sample ? `This sample shows ${n}. Add a photo to see yours.` : `${res.hits} stars matched, typically within ${res.err.toFixed(1)} pixels.`); $('base').alt = `Night sky photo showing ${[...P.sets, ...P.marks].map(s => s.en).join(', ')}`;
+  const group = (t, a, cl) => { if (!a.length) return ''; const s = document.createElement('div'), h = document.createElement('h2'), u = document.createElement('ul'); s.className = cl; h.textContent = t; for (const i of a) { const li = document.createElement('li'), w = document.createElement('div'); if (lang !== 'en') { const e = document.createElement('span'); e.lang = 'th'; e.textContent = i.th; w.append(e); } if (lang !== 'th') { const e = document.createElement('span'); if (lang === 'both') e.className = 'lat'; e.textContent = i.en; w.append(e); } li.append(i.f ? glyph(i.f) : draw(i.en), w); u.append(li); } s.append(h, u); return s; };
+  $('found').replaceChildren(group('Zodiac', P.sets.filter(s => s.z), 'z'), group('Constellations', P.sets.filter(s => !s.z), 'o'), group('Planets and deep sky', P.marks, 'm')); $('found').hidden = false;
+}
+const press = on => { $('plain').setAttribute('aria-pressed', on); $('frame').classList.toggle('off', on); };
+async function make() { const s = photo.c, f = document.createElement('canvas'); f.width = s.width; f.height = s.height; const g = f.getContext('2d'); g.drawImage(s, 0, 0); const k = STRONG[+pick('art')]; if (k) { await figs4.ready; g.imageSmoothingQuality = 'high'; g.globalAlpha = k; for (const i of $('zod').checked ? ['fz'] : ['fo', 'fz']) g.drawImage($(i), 0, 0, f.width, f.height); g.globalAlpha = 1; } g.scale(s.width / res.W, s.width / res.W); paint(g, plan(), 1.12); return new Promise(r => f.toBlob(r, 'image/jpeg', .94)); }
+async function large(b, hint) { const o = $('bigpic').src; $('bigpic').src = URL.createObjectURL(b); if (o) URL.revokeObjectURL(o); $('hint').hidden = !hint; if (!$('big').open) $('big').showModal(); await $('bigpic').decode().catch(() => { }); $('scroll').scrollLeft = ($('scroll').scrollWidth - $('scroll').clientWidth) / 2; }
+$('open').onclick = async () => large(await make(), false); $('frame').onclick = () => res && $('open').click(); $('plain').onclick = () => press($('plain').getAttribute('aria-pressed') !== 'true');
+$('save').onclick = async () => { const b = await make(); if (saver) try { await saver.save({ filename: photo.name.replace(/\.\w+$/, '') + '-constellations.jpg', data: b }); $('save-t').textContent = 'Saved'; setTimeout(() => $('save-t').textContent = 'Save picture', 2500); return; } catch (e) { if (e.stopped) return; } large(b, true); };
+$('file').onchange = e => { const f = e.target.files[0]; if (f && stars) open(f); e.target.value = ''; }; $('tips').onclick = () => $('help').showModal();
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => b.closest('dialog').close();
+for (const e of document.querySelectorAll('#opts input')) e.addEventListener('change', () => { press(false); looks(); if (e.name !== 'art') show(); });
+addEventListener('dragover', e => e.preventDefault()); addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f && stars) open(f); });
+let size = '', wait; const sizer = new ResizeObserver(() => { const s = innerWidth + 'x' + $('frame').clientWidth + 'x' + $('frame').offsetTop; if (s === size) return; size = s; backdrop(); clearTimeout(wait); wait = setTimeout(show, 120); }); sizer.observe($('frame')); sizer.observe(document.body);
+// saving: the phone's share sheet has Save Image; other browsers download the file
+saver = { save: async ({ filename, data }) => {
+  const f = new File([data], filename, { type: 'image/jpeg' });
+  if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ files: [f] }); } catch (e) { if (e.name !== 'AbortError') throw e; throw Object.assign(new Error(), { stopped: true }); } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(data); a.download = filename; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3e4);
+} };
+navigator.serviceWorker?.register('sw.js').catch(() => { });
+looks();
+(async () => {
+  try { [stars, figs] = await Promise.all(['stars.json', 'figures.json'].map(u => fetch(u).then(r => { if (!r.ok) throw 0; return r.json(); }))); } catch { return say('The star catalogue didn’t load', 'Reload the page to try again.'); }
+  for (const f of figs) for (const l of f.lines) for (const a of l) { const v = vec(a[0], a[1]), s = stars.find(s => Math.abs(s[2] - a[1]) < .1 && dot(vec(s[1], s[2]), v) > .999997); if (s) { a[2] = s[3]; a[3] = s[4]; } }
+  try { const b = await (await fetch('sample.jpg')).blob(); if (!job) await open(b, true); } catch { if (!job) say('Choose a photo to start'); }
+})();
+}
+</script>
+
+</body>
+</html>
